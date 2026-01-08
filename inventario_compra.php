@@ -158,6 +158,8 @@
         }
 
         function guardar_pedido(id_op) {
+            // LOG: inicio de click en guardar para rastrear que el flujo se dispara. (No elimina lógica existente)
+            console.log('[INV_COMPRA][guardar_pedido] Click Guardar recibido. id_op=', id_op);
 
             if (ProcesarFormulario() == true) {
                 Swal.fire({
@@ -173,25 +175,50 @@
                 }).then((result) => {
                     if (result.value) {
                         var ctrl = document.getElementById("ctrl").value;
+                        // LOG: control de doble envío para evidenciar bloqueo silencioso por ctrl != 1. (No elimina lógica existente)
+                        console.log('[INV_COMPRA][guardar_pedido] ctrl actual=', ctrl);
                         if (ctrl == 1) {
                             // jsShowWindowLoad();
                             document.getElementById("ctrl").value = 2;
-                            xajax_guarda_pedido(id_op, xajax.getFormValues("form1"));
+                            // LOG: payload completo antes de enviar el XAJAX. (No elimina lógica existente)
+                            var payload = xajax.getFormValues("form1");
+                            console.log('[INV_COMPRA][guardar_pedido] Payload completo antes de enviar:', payload);
+                            xajax_guarda_pedido(id_op, payload);
 
 
                         } else {
                             var codigo = document.getElementById("nota_compra").value;
                             var cont = codigo.length;
                             if (cont > 0) {
+                                // LOG: flujo detenido por nota ya ingresada. (No elimina lógica existente)
+                                console.warn('[INV_COMPRA][guardar_pedido] Detenido: nota_compra ya existe (inventario_compra.php:194). nota_compra=', codigo);
                                 alert('!!!!....Error La Compra ya esta Ingresado....!!!!!...');
                             } else {
+                                // LOG: flujo detenido por ctrl != 1 sin nota_compra. (No elimina lógica existente)
+                                console.warn('[INV_COMPRA][guardar_pedido] Detenido: ctrl != 1 y nota_compra vacío (inventario_compra.php:198).');
                                 alert('Procesando Informacion...');
                             } // fin if
                         }
+                    } else {
+                        // LOG: usuario canceló el swal confirm. (No elimina lógica existente)
+                        console.warn('[INV_COMPRA][guardar_pedido] Detenido: usuario canceló confirmación (inventario_compra.php:204).');
                     }
                 })
+            } else {
+                // LOG: se detiene el guardado cuando ProcesarFormulario() devuelve false. (No elimina lógica existente)
+                console.error('[INV_COMPRA][guardar_pedido] Detenido: ProcesarFormulario() devolvió false (inventario_compra.php:209). Revise validaciones del frontend.');
             }
         }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            var form = document.getElementById('form1');
+            if (form) {
+                // LOG: detecta submit del formulario para evitar cortes silenciosos. (No elimina lógica existente)
+                form.addEventListener('submit', function(event) {
+                    console.log('[INV_COMPRA][form1 submit] Evento submit detectado. defaultPrevented=', event.defaultPrevented);
+                });
+            }
+        });
 
 
 
