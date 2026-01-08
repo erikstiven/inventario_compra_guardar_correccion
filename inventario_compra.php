@@ -183,7 +183,27 @@
                             // LOG: payload completo antes de enviar el XAJAX. (No elimina lógica existente)
                             var payload = xajax.getFormValues("form1");
                             console.log('[INV_COMPRA][guardar_pedido] Payload completo antes de enviar:', payload);
+                            // LOG: reinicia respuesta global para evitar silencios si el backend no responde. (No elimina lógica existente)
+                            window.__inv_compra_guardar_response = null;
                             xajax_guarda_pedido(id_op, payload);
+                            // LOG: verificación de respuesta XAJAX para mostrar error si no retorna. (No elimina lógica existente)
+                            (function() {
+                                var start = Date.now();
+                                var checker = setInterval(function() {
+                                    if (window.__inv_compra_guardar_response) {
+                                        var resp = window.__inv_compra_guardar_response;
+                                        console.log('[INV_COMPRA][guardar_pedido] Respuesta recibida:', resp);
+                                        if (resp.status === 'error') {
+                                            alert('ERROR GUARDAR: ' + resp.message + ' (linea ' + resp.line + ')');
+                                        }
+                                        clearInterval(checker);
+                                    } else if (Date.now() - start > 8000) {
+                                        console.error('[INV_COMPRA][guardar_pedido] No se recibió respuesta XAJAX en 8s.');
+                                        alert('No se recibió respuesta del servidor al guardar. Revise red/servidor. (inventario_compra.php:202)');
+                                        clearInterval(checker);
+                                    }
+                                }, 500);
+                            })();
 
 
                         } else {
@@ -191,22 +211,24 @@
                             var cont = codigo.length;
                             if (cont > 0) {
                                 // LOG: flujo detenido por nota ya ingresada. (No elimina lógica existente)
-                                console.warn('[INV_COMPRA][guardar_pedido] Detenido: nota_compra ya existe (inventario_compra.php:194). nota_compra=', codigo);
+                                console.warn('[INV_COMPRA][guardar_pedido] Detenido: nota_compra ya existe (inventario_compra.php:214). nota_compra=', codigo);
                                 alert('!!!!....Error La Compra ya esta Ingresado....!!!!!...');
                             } else {
                                 // LOG: flujo detenido por ctrl != 1 sin nota_compra. (No elimina lógica existente)
-                                console.warn('[INV_COMPRA][guardar_pedido] Detenido: ctrl != 1 y nota_compra vacío (inventario_compra.php:198).');
+                                console.warn('[INV_COMPRA][guardar_pedido] Detenido: ctrl != 1 y nota_compra vacío (inventario_compra.php:218).');
                                 alert('Procesando Informacion...');
                             } // fin if
                         }
                     } else {
                         // LOG: usuario canceló el swal confirm. (No elimina lógica existente)
-                        console.warn('[INV_COMPRA][guardar_pedido] Detenido: usuario canceló confirmación (inventario_compra.php:204).');
+                        console.warn('[INV_COMPRA][guardar_pedido] Detenido: usuario canceló confirmación (inventario_compra.php:224).');
                     }
                 })
             } else {
                 // LOG: se detiene el guardado cuando ProcesarFormulario() devuelve false. (No elimina lógica existente)
-                console.error('[INV_COMPRA][guardar_pedido] Detenido: ProcesarFormulario() devolvió false (inventario_compra.php:209). Revise validaciones del frontend.');
+                console.error('[INV_COMPRA][guardar_pedido] Detenido: ProcesarFormulario() devolvió false (inventario_compra.php:229). Revise validaciones del frontend.');
+                // LOG: alerta visible para evitar fallo silencioso en usuario. (No elimina lógica existente)
+                alert('No se puede guardar: validaciones del formulario no pasaron. (inventario_compra.php:229)');
             }
         }
 

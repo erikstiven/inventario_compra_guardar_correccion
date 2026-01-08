@@ -4128,10 +4128,11 @@ function guarda_pedido($opcion_tmp, $aForm = '')
     }
 
     if (count($missing_required) > 0) {
-        $mensaje_error = 'Campos obligatorios faltantes: ' . implode(', ', $missing_required);
-        error_log($logPrefix . ' ' . $mensaje_error . ' linea=' . __LINE__);
+        $linea_error = __LINE__;
+        $mensaje_error = 'Campos obligatorios faltantes: ' . implode(', ', $missing_required) . ' (Linea ' . $linea_error . ')';
+        error_log($logPrefix . ' ' . $mensaje_error . ' linea=' . $linea_error);
         // LOG: respuesta explícita JSON para fallos de validación. (No elimina lógica existente)
-        $oReturn->script("window.__inv_compra_guardar_response = " . json_encode(array('status' => 'error', 'message' => $mensaje_error, 'line' => __LINE__)) . "; console.error('[INV_COMPRA][guarda_pedido] JSON response', window.__inv_compra_guardar_response);");
+        $oReturn->script("window.__inv_compra_guardar_response = " . json_encode(array('status' => 'error', 'message' => $mensaje_error, 'line' => $linea_error)) . "; console.error('[INV_COMPRA][guarda_pedido] JSON response', window.__inv_compra_guardar_response);");
         $oReturn->alert($mensaje_error);
         $oReturn->assign("ctrl", "value", 1);
         $oReturn->script("jsRemoveWindowLoad();");
@@ -4293,9 +4294,11 @@ function guarda_pedido($opcion_tmp, $aForm = '')
 
             if ($contador_ > 0 && $contador_1 > 0) {
                 // LOG: factura duplicada impide guardado. (No elimina lógica existente)
-                error_log($logPrefix . ' Detenido: factura duplicada. factura=' . $factura . ' serie=' . $serie_prove . ' linea=' . __LINE__);
-                $oReturn->script("window.__inv_compra_guardar_response = " . json_encode(array('status' => 'error', 'message' => 'Factura duplicada: ' . $factura, 'line' => __LINE__)) . "; console.error('[INV_COMPRA][guarda_pedido] JSON response', window.__inv_compra_guardar_response);");
-                $oReturn->alert('Factura numero ' . $factura . ' ya ingresada...');
+                $linea_error = __LINE__;
+                error_log($logPrefix . ' Detenido: factura duplicada. factura=' . $factura . ' serie=' . $serie_prove . ' linea=' . $linea_error);
+                $mensaje_error = 'Factura duplicada: ' . $factura . ' (Linea ' . $linea_error . ')';
+                $oReturn->script("window.__inv_compra_guardar_response = " . json_encode(array('status' => 'error', 'message' => $mensaje_error, 'line' => $linea_error)) . "; console.error('[INV_COMPRA][guarda_pedido] JSON response', window.__inv_compra_guardar_response);");
+                $oReturn->alert($mensaje_error);
                 $oReturn->assign("ctrl", "value", 1);
             } else {
                 if ($factura_inicio != '' && $factura_fin != '') {
@@ -7585,9 +7588,11 @@ function guarda_pedido($opcion_tmp, $aForm = '')
                     $oReturn->script("refreshTablaIn();");
                 } else {
                     // LOG: falla validación de rango factura. (No elimina lógica existente)
-                    error_log($logPrefix . ' Detenido: factura fuera de rango. factura=' . $factura . ' rango=' . $factura_inicio . '-' . $factura_fin . ' linea=' . __LINE__);
-                    $oReturn->script("window.__inv_compra_guardar_response = " . json_encode(array('status' => 'error', 'message' => 'Factura fuera de rango permitido', 'line' => __LINE__)) . "; console.error('[INV_COMPRA][guarda_pedido] JSON response', window.__inv_compra_guardar_response);");
-                    $oReturn->alert('::.ERROR.:: la factura numero ' . $factura . ' debe estar dentro del intervalo ' . $factura_inicio . ' - ' . $factura_fin . ' ');
+                    $linea_error = __LINE__;
+                    error_log($logPrefix . ' Detenido: factura fuera de rango. factura=' . $factura . ' rango=' . $factura_inicio . '-' . $factura_fin . ' linea=' . $linea_error);
+                    $mensaje_error = 'Factura fuera de rango: ' . $factura . ' (Linea ' . $linea_error . ')';
+                    $oReturn->script("window.__inv_compra_guardar_response = " . json_encode(array('status' => 'error', 'message' => $mensaje_error, 'line' => $linea_error)) . "; console.error('[INV_COMPRA][guarda_pedido] JSON response', window.__inv_compra_guardar_response);");
+                    $oReturn->alert($mensaje_error . ' Intervalo permitido ' . $factura_inicio . ' - ' . $factura_fin . '.');
                     $oReturn->assign("ctrl", "value", 1);
                 }
             }
@@ -7600,13 +7605,15 @@ function guarda_pedido($opcion_tmp, $aForm = '')
 
             echo $e;
             // LOG: excepción en guardado con línea. (No elimina lógica existente)
-            error_log($logPrefix . ' Exception: ' . $e->getMessage() . ' linea=' . __LINE__);
-            $oReturn->script("window.__inv_compra_guardar_response = " . json_encode(array('status' => 'error', 'message' => $e->getMessage(), 'line' => __LINE__)) . "; console.error('[INV_COMPRA][guarda_pedido] JSON response', window.__inv_compra_guardar_response);");
+            $linea_error = __LINE__;
+            error_log($logPrefix . ' Exception: ' . $e->getMessage() . ' linea=' . $linea_error);
+            $mensaje_error = $e->getMessage() . ' (Linea ' . $linea_error . ')';
+            $oReturn->script("window.__inv_compra_guardar_response = " . json_encode(array('status' => 'error', 'message' => $mensaje_error, 'line' => $linea_error)) . "; console.error('[INV_COMPRA][guarda_pedido] JSON response', window.__inv_compra_guardar_response);");
             $oReturn->script("Swal.fire({
                                 width: '800px',
                                 position: 'left',
                                 type: 'error',
-                                title: '" . $e->getMessage() . "',
+                                title: '" . $mensaje_error . "',
                                 showConfirmButton: true,
                                 confirmButtonText: 'Aceptar',
                                 timer: 99000
@@ -7617,17 +7624,20 @@ function guarda_pedido($opcion_tmp, $aForm = '')
         if ($clpv_ret_sn == 'S') {
             // APLICACION RETENCION
             // LOG: validación fallida por falta de productos/forma de pago/retenciones. (No elimina lógica existente)
-            error_log($logPrefix . ' Detenido: falta productos/forma_pago/retenciones. linea=' . __LINE__);
-            $oReturn->alert('!!!!....Por favor Seleccionar Productos - Forma de Pago - Reteciones....!!!!!');
+            $linea_error = __LINE__;
+            error_log($logPrefix . ' Detenido: falta productos/forma_pago/retenciones. linea=' . $linea_error);
+            $oReturn->alert('Por favor seleccione Productos, Forma de Pago y Retenciones. (Linea ' . $linea_error . ')');
         } else {
             // SIN RETENCION
             // LOG: validación fallida por falta de productos/forma de pago. (No elimina lógica existente)
-            error_log($logPrefix . ' Detenido: falta productos/forma_pago. linea=' . __LINE__);
-            $oReturn->alert('!!!!....Por favor Seleccionar Productos - Forma de Pago...!!!!!');
+            $linea_error = __LINE__;
+            error_log($logPrefix . ' Detenido: falta productos/forma_pago. linea=' . $linea_error);
+            $oReturn->alert('Por favor seleccione Productos y Forma de Pago. (Linea ' . $linea_error . ')');
         }
 
         // LOG: respuesta JSON de error para validaciones previas. (No elimina lógica existente)
-        $oReturn->script("window.__inv_compra_guardar_response = " . json_encode(array('status' => 'error', 'message' => 'Faltan productos/forma de pago/retenciones', 'line' => __LINE__)) . "; console.error('[INV_COMPRA][guarda_pedido] JSON response', window.__inv_compra_guardar_response);");
+        $linea_error = __LINE__;
+        $oReturn->script("window.__inv_compra_guardar_response = " . json_encode(array('status' => 'error', 'message' => 'Faltan productos/forma de pago/retenciones (Linea ' . $linea_error . ')', 'line' => $linea_error)) . "; console.error('[INV_COMPRA][guarda_pedido] JSON response', window.__inv_compra_guardar_response);");
         $oReturn->assign("ctrl", "value", 1);
     }
 
