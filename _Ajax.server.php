@@ -4658,6 +4658,21 @@ function guarda_pedido($opcion_tmp, $aForm = '')
                     $total_fact_actual = ($fact_tot + $iva_total) - $desc_valor;
 
                     //INGRESO DEL MOVIMIENTO  SAEMINV 
+                    // LOG: validación explícita de minv_cod_ftrn contra saeftrn para evitar FK silenciosa. (No elimina lógica existente)
+                    $linea_error = __LINE__;
+                    error_log($logPrefix . ' Validando minv_cod_ftrn=' . $formato . ' en saeftrn. linea=' . $linea_error);
+                    $sql_ftrn = "select count(*) as cont from saeftrn where ftrn_cod_ftrn = '$formato' and ftrn_cod_empr = $idempresa";
+                    $ftrn_existe = consulta_string($sql_ftrn, 'cont', $oIfx, 0);
+                    if (empty($formato) || $ftrn_existe <= 0) {
+                        $mensaje_error = 'Transacción (minv_cod_ftrn) no existe en saeftrn: ' . $formato . ' (Linea ' . $linea_error . ')';
+                        error_log($logPrefix . ' ' . $mensaje_error . ' linea=' . $linea_error);
+                        $oReturn->script("window.__inv_compra_guardar_response = " . json_encode(array('status' => 'error', 'message' => $mensaje_error, 'line' => $linea_error)) . "; console.error('[INV_COMPRA][guarda_pedido] JSON response', window.__inv_compra_guardar_response);");
+                        $oReturn->alert($mensaje_error);
+                        $oReturn->assign("ctrl", "value", 1);
+                        $oReturn->script("jsRemoveWindowLoad();");
+                        return $oReturn;
+                    }
+
                     // LOG: guardado de cabecera saeminv. (No elimina lógica existente)
                     error_log($logPrefix . ' Guardando cabecera saeminv (saeminv). linea=' . __LINE__);
                     $sql_minv = "insert into saeminv(	minv_num_comp,      minv_num_plaz,  	minv_num_sec,       	minv_cod_tcam,
