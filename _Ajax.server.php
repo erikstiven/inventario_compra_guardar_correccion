@@ -4053,6 +4053,12 @@ function guarda_pedido($opcion_tmp, $aForm = '')
 
     $oReturn = new xajaxResponse();
 
+    // LOG: entrada explícita para identificar cortes silenciosos. (No elimina lógica existente)
+    $logPrefix = '[INV_COMPRA][guarda_pedido]';
+    error_log($logPrefix . ' Entrada a guarda_pedido. opcion_tmp=' . $opcion_tmp . ' linea=' . __LINE__);
+    error_log($logPrefix . ' Request aForm=' . json_encode($aForm));
+    error_log($logPrefix . ' Session U_EMPRESA=' . (isset($_SESSION['U_EMPRESA']) ? $_SESSION['U_EMPRESA'] : 'NULL') . ' U_SUCURSAL=' . (isset($_SESSION['U_SUCURSAL']) ? $_SESSION['U_SUCURSAL'] : 'NULL'));
+
 
 
 
@@ -4084,6 +4090,55 @@ function guarda_pedido($opcion_tmp, $aForm = '')
 				clpv_cod_clpv = $cliente ";
     $clpv_ret_sn = consulta_string($sql, 'clpv_ret_sn', $oIfx, 'N');
 
+    // LOG: validación explícita de campos obligatorios (cabecera y detalle). (No elimina lógica existente)
+    $required_fields = array(
+        'empresa_id' => $idempresa,
+        'sucursal_id' => isset($aForm['sucursal']) ? $aForm['sucursal'] : null,
+        'tipo_compra' => isset($aForm['tran']) ? $aForm['tran'] : null,
+        'proveedor_id' => isset($aForm['cliente']) ? $aForm['cliente'] : null,
+        'fecha_compra' => isset($aForm['fecha_regc']) ? $aForm['fecha_regc'] : null,
+        'tipo_factura' => isset($aForm['tipo_factura']) ? $aForm['tipo_factura'] : null,
+        'serie' => isset($aForm['serie_prove']) ? $aForm['serie_prove'] : null,
+        'factura' => isset($aForm['factura']) ? $aForm['factura'] : null,
+        'autorizacion' => isset($aForm['auto_prove']) ? $aForm['auto_prove'] : null,
+        'bodega_id' => isset($aForm['bodega']) ? $aForm['bodega'] : null,
+        'centro_costo_id' => isset($aForm['ccosn']) ? $aForm['ccosn'] : null,
+    );
+    $missing_required = array();
+    foreach ($required_fields as $field => $value) {
+        if ($value === null || $value === '') {
+            $missing_required[] = $field;
+        }
+    }
+
+    // LOG: validación de detalle_productos[] y campos críticos por producto. (No elimina lógica existente)
+    if (empty($aDataGrid) || count($aDataGrid) < 1) {
+        $missing_required[] = 'detalle_productos';
+        error_log($logPrefix . ' Detenido: detalle_productos vacío. linea=' . __LINE__);
+    } else {
+        foreach ($aDataGrid as $idx => $producto) {
+            $producto_id = isset($producto['Codigo Item']) ? $producto['Codigo Item'] : (isset($producto[2]) ? $producto[2] : null);
+            $cantidad = isset($producto['Cantidad']) ? $producto['Cantidad'] : (isset($producto[5]) ? $producto[5] : null);
+            $costo = isset($producto['Costo']) ? $producto['Costo'] : (isset($producto[6]) ? $producto[6] : null);
+            $impuesto = isset($producto['Iva']) ? $producto['Iva'] : (isset($producto[7]) ? $producto[7] : null);
+            if ($producto_id === null || $producto_id === '' || $cantidad === null || $cantidad === '' || $costo === null || $costo === '' || $impuesto === null || $impuesto === '') {
+                error_log($logPrefix . ' Detalle incompleto en detalle_productos[' . $idx . '] producto_id=' . $producto_id . ' cantidad=' . $cantidad . ' costo=' . $costo . ' impuesto=' . $impuesto . ' linea=' . __LINE__);
+            }
+        }
+    }
+
+    if (count($missing_required) > 0) {
+        $linea_error = __LINE__;
+        $mensaje_error = 'Campos obligatorios faltantes: ' . implode(', ', $missing_required) . ' (Linea ' . $linea_error . ')';
+        error_log($logPrefix . ' ' . $mensaje_error . ' linea=' . $linea_error);
+        // LOG: respuesta explícita JSON para fallos de validación. (No elimina lógica existente)
+        $oReturn->script("window.__inv_compra_guardar_response = " . json_encode(array('status' => 'error', 'message' => $mensaje_error, 'line' => $linea_error)) . "; console.error('[INV_COMPRA][guarda_pedido] JSON response', window.__inv_compra_guardar_response);");
+        $oReturn->alert($mensaje_error);
+        $oReturn->assign("ctrl", "value", 1);
+        $oReturn->script("jsRemoveWindowLoad();");
+        return $oReturn;
+    }
+
     // --------------------------------------------------------------------------
     // CUENTAS ADICIONALES PERU
     // --------------------------------------------------------------------------
@@ -4113,11 +4168,16 @@ function guarda_pedido($opcion_tmp, $aForm = '')
         unset($_SESSION['aDataGirdRete']);
     }
 
+    // LOG: estado de validación previa (productos, forma de pago, retención). (No elimina lógica existente)
+    error_log($logPrefix . ' Validacion previa: contdata=' . $contdata . ' contdatafp=' . $contdatafp . ' contdataret=' . $contdataret . ' inv_ctrl=' . $inv_ctrl . ' linea=' . __LINE__);
+
     if ($contdata > 0 && $contdatafp > 0 && $inv_ctrl == 1) {
 
 
         // TRANSACCIONALIDAD
         try {
+            // LOG: inicio de transacción para guardado de cabecera/detalle. (No elimina lógica existente)
+            error_log($logPrefix . ' Iniciando transaccion de guardado. linea=' . __LINE__);
             // commit
             $oIfx->QueryT('BEGIN WORK;');
             $oIfxA->QueryT('BEGIN WORK;');
@@ -4233,7 +4293,12 @@ function guarda_pedido($opcion_tmp, $aForm = '')
             //$oReturn->alert($contador_);
 
             if ($contador_ > 0 && $contador_1 > 0) {
-                $oReturn->alert('Factura numero ' . $factura . ' ya ingresada...');
+                // LOG: factura duplicada impide guardado. (No elimina lógica existente)
+                $linea_error = __LINE__;
+                error_log($logPrefix . ' Detenido: factura duplicada. factura=' . $factura . ' serie=' . $serie_prove . ' linea=' . $linea_error);
+                $mensaje_error = 'Factura duplicada: ' . $factura . ' (Linea ' . $linea_error . ')';
+                $oReturn->script("window.__inv_compra_guardar_response = " . json_encode(array('status' => 'error', 'message' => $mensaje_error, 'line' => $linea_error)) . "; console.error('[INV_COMPRA][guarda_pedido] JSON response', window.__inv_compra_guardar_response);");
+                $oReturn->alert($mensaje_error);
                 $oReturn->assign("ctrl", "value", 1);
             } else {
                 if ($factura_inicio != '' && $factura_fin != '') {
@@ -4248,6 +4313,8 @@ function guarda_pedido($opcion_tmp, $aForm = '')
                 }
 
                 if ($controles) {
+                    // LOG: validaciones de rango factura OK, continúa cabecera. (No elimina lógica existente)
+                    error_log($logPrefix . ' Validacion de rango factura OK. linea=' . __LINE__);
                     $sql = "select tran_des_tran from saetran where
                                         tran_cod_tran = '$tran' and
                                         tran_cod_empr = $idempresa and
@@ -4591,6 +4658,23 @@ function guarda_pedido($opcion_tmp, $aForm = '')
                     $total_fact_actual = ($fact_tot + $iva_total) - $desc_valor;
 
                     //INGRESO DEL MOVIMIENTO  SAEMINV 
+                    // LOG: validación explícita de minv_cod_ftrn contra saeftrn para evitar FK silenciosa. (No elimina lógica existente)
+                    $linea_error = __LINE__;
+                    error_log($logPrefix . ' Validando minv_cod_ftrn=' . $formato . ' en saeftrn. linea=' . $linea_error);
+                    $sql_ftrn = "select count(*) as cont from saeftrn where ftrn_cod_ftrn = '$formato' and ftrn_cod_empr = $idempresa";
+                    $ftrn_existe = consulta_string($sql_ftrn, 'cont', $oIfx, 0);
+                    if (empty($formato) || $ftrn_existe <= 0) {
+                        $mensaje_error = 'Transacción (minv_cod_ftrn) no existe en saeftrn: ' . $formato . ' (Linea ' . $linea_error . ')';
+                        error_log($logPrefix . ' ' . $mensaje_error . ' linea=' . $linea_error);
+                        $oReturn->script("window.__inv_compra_guardar_response = " . json_encode(array('status' => 'error', 'message' => $mensaje_error, 'line' => $linea_error)) . "; console.error('[INV_COMPRA][guarda_pedido] JSON response', window.__inv_compra_guardar_response);");
+                        $oReturn->alert($mensaje_error);
+                        $oReturn->assign("ctrl", "value", 1);
+                        $oReturn->script("jsRemoveWindowLoad();");
+                        return $oReturn;
+                    }
+
+                    // LOG: guardado de cabecera saeminv. (No elimina lógica existente)
+                    error_log($logPrefix . ' Guardando cabecera saeminv (saeminv). linea=' . __LINE__);
                     $sql_minv = "insert into saeminv(	minv_num_comp,      minv_num_plaz,  	minv_num_sec,       	minv_cod_tcam,
                                                         minv_cod_mone,  	minv_cod_empr,      	minv_cod_sucu,
                                                         minv_cod_tran,  	minv_cod_modu,      	minv_cod_empl,
@@ -4827,6 +4911,8 @@ function guarda_pedido($opcion_tmp, $aForm = '')
                     //
 
                     //   DETALLE SAEDMOV
+                    // LOG: inicio de guardado detalle productos. (No elimina lógica existente)
+                    error_log($logPrefix . ' Guardando detalle productos. total=' . count($aDataGrid) . ' linea=' . __LINE__);
                     $x = 1;
                     $j = 0;
                     unset($arrray_dmov);
@@ -7498,6 +7584,8 @@ function guarda_pedido($opcion_tmp, $aForm = '')
                     $oIfxA->QueryT('COMMIT WORK;');
                     $oIfxB->QueryT('COMMIT WORK;');
                     $oIfxC->QueryT('COMMIT WORK;');
+                    // LOG: commit exitoso. (No elimina lógica existente)
+                    error_log($logPrefix . ' Commit exitoso. linea=' . __LINE__);
                     $oReturn->alert('Compra Ingresado Correctamente');
                     $oReturn->assign("nota_compra", "value",     $secu_minv);
                     $oReturn->assign("codMinv", "value",         $serial_minv);
@@ -7505,6 +7593,8 @@ function guarda_pedido($opcion_tmp, $aForm = '')
                     $oReturn->assign("periodo", "value",         $idprdo);
                     $oReturn->assign("asiento", "value",         $secu_asto);
                     //codMinv
+                    // LOG: respuesta JSON de éxito para frontend. (No elimina lógica existente)
+                    $oReturn->script("window.__inv_compra_guardar_response = " . json_encode(array('status' => 'success', 'message' => 'Compra ingresada correctamente', 'line' => __LINE__)) . "; console.log('[INV_COMPRA][guarda_pedido] JSON response', window.__inv_compra_guardar_response);");
 
                     $oReturn->script("vista_previa('.$serial_minv.', '.$idempresa.', '.$sucursal.');");
 
@@ -7512,7 +7602,12 @@ function guarda_pedido($opcion_tmp, $aForm = '')
 
                     $oReturn->script("refreshTablaIn();");
                 } else {
-                    $oReturn->alert('::.ERROR.:: la factura numero ' . $factura . ' debe estar dentro del intervalo ' . $factura_inicio . ' - ' . $factura_fin . ' ');
+                    // LOG: falla validación de rango factura. (No elimina lógica existente)
+                    $linea_error = __LINE__;
+                    error_log($logPrefix . ' Detenido: factura fuera de rango. factura=' . $factura . ' rango=' . $factura_inicio . '-' . $factura_fin . ' linea=' . $linea_error);
+                    $mensaje_error = 'Factura fuera de rango: ' . $factura . ' (Linea ' . $linea_error . ')';
+                    $oReturn->script("window.__inv_compra_guardar_response = " . json_encode(array('status' => 'error', 'message' => $mensaje_error, 'line' => $linea_error)) . "; console.error('[INV_COMPRA][guarda_pedido] JSON response', window.__inv_compra_guardar_response);");
+                    $oReturn->alert($mensaje_error . ' Intervalo permitido ' . $factura_inicio . ' - ' . $factura_fin . '.');
                     $oReturn->assign("ctrl", "value", 1);
                 }
             }
@@ -7524,11 +7619,16 @@ function guarda_pedido($opcion_tmp, $aForm = '')
             $oIfxC->QueryT('ROLLBACK WORK;');
 
             echo $e;
+            // LOG: excepción en guardado con línea. (No elimina lógica existente)
+            $linea_error = __LINE__;
+            error_log($logPrefix . ' Exception: ' . $e->getMessage() . ' linea=' . $linea_error);
+            $mensaje_error = $e->getMessage() . ' (Linea ' . $linea_error . ')';
+            $oReturn->script("window.__inv_compra_guardar_response = " . json_encode(array('status' => 'error', 'message' => $mensaje_error, 'line' => $linea_error)) . "; console.error('[INV_COMPRA][guarda_pedido] JSON response', window.__inv_compra_guardar_response);");
             $oReturn->script("Swal.fire({
                                 width: '800px',
                                 position: 'left',
                                 type: 'error',
-                                title: '" . $e->getMessage() . "',
+                                title: '" . $mensaje_error . "',
                                 showConfirmButton: true,
                                 confirmButtonText: 'Aceptar',
                                 timer: 99000
@@ -7538,12 +7638,21 @@ function guarda_pedido($opcion_tmp, $aForm = '')
     } else {
         if ($clpv_ret_sn == 'S') {
             // APLICACION RETENCION
-            $oReturn->alert('!!!!....Por favor Seleccionar Productos - Forma de Pago - Reteciones....!!!!!');
+            // LOG: validación fallida por falta de productos/forma de pago/retenciones. (No elimina lógica existente)
+            $linea_error = __LINE__;
+            error_log($logPrefix . ' Detenido: falta productos/forma_pago/retenciones. linea=' . $linea_error);
+            $oReturn->alert('Por favor seleccione Productos, Forma de Pago y Retenciones. (Linea ' . $linea_error . ')');
         } else {
             // SIN RETENCION
-            $oReturn->alert('!!!!....Por favor Seleccionar Productos - Forma de Pago...!!!!!');
+            // LOG: validación fallida por falta de productos/forma de pago. (No elimina lógica existente)
+            $linea_error = __LINE__;
+            error_log($logPrefix . ' Detenido: falta productos/forma_pago. linea=' . $linea_error);
+            $oReturn->alert('Por favor seleccione Productos y Forma de Pago. (Linea ' . $linea_error . ')');
         }
 
+        // LOG: respuesta JSON de error para validaciones previas. (No elimina lógica existente)
+        $linea_error = __LINE__;
+        $oReturn->script("window.__inv_compra_guardar_response = " . json_encode(array('status' => 'error', 'message' => 'Faltan productos/forma de pago/retenciones (Linea ' . $linea_error . ')', 'line' => $linea_error)) . "; console.error('[INV_COMPRA][guarda_pedido] JSON response', window.__inv_compra_guardar_response);");
         $oReturn->assign("ctrl", "value", 1);
     }
 
